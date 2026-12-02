@@ -1,0 +1,101 @@
+\documentclass[11pt]{article}
+\usepackage[margin=.9in]{geometry}
+\usepackage{amsmath,amssymb,xcolor,fancyvrb}
+\usepackage{fontspec}
+\setmonofont{Menlo}
+\definecolor{teal}{HTML}{126A65}
+\newcommand{\topic}[1]{\section*{\color{teal}#1}}
+\DefineVerbatimEnvironment{code}{Verbatim}{fontsize=\small,frame=leftline,xleftmargin=1em}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{.65em}
+\begin{document}
+{\Huge\bfseries Introduction to Lean}\par
+{\large A proof workbook from functions to Euclid}\par
+\textcolor{teal}{LEAN 4 \quad / \quad MATHLIB \quad / \quad STUDY NOTES}
+\topic{1. Statements, proofs, and goals}
+Lean checks the types of expressions. For example, \verb|Nat| is the type of natural numbers, \verb|Int| is the type of integers, and \verb|Prop| is the type of propositions. A proof is a term whose type is the proposition it proves. A tactic helps construct that term.
+\begin{code}
+import Mathlib
+
+def double (x : Nat) : Nat := x * 2
+#eval double 7
+
+example (x : Nat) : double x = x * 2 := by
+  rfl
+\end{code}
+\verb|def| names a value or function. The colon introduces a type or a claim, and \verb|:=| introduces a definition or a proof. \verb|#eval| computes a value. \verb|example| checks an unnamed proof, while \verb|theorem| names a proof so it can be used again. A \verb|by| block uses indented tactics. Here \verb|rfl| checks that after unfolding \verb|double|, both sides are definitionally equal.
+
+\textbf{Start with the statement.} Identify the types of your objects, the assumptions you are given, and the conclusion you want. In the InfoView, the lines above the turnstile $\vdash$ list local variables and facts. The expression after it is the current goal.
+
+\textbf{Work one goal at a time.} Translate your handwritten argument into intermediate claims. Move the cursor through the proof to see what each tactic changes. For example, a rewrite changes the target, whereas unpacking an assumption gives you more evidence in the context.
+
+\textbf{Finish with a checked proof.} Close every goal and remove temporary \verb|sorry| placeholders. A declaration using \verb|sorry| can load with a warning because it assumes the missing step. From the project folder, run \verb|lake env lean YourFile.lean| to check a file.
+
+\textbf{Find library results.} \verb|import Mathlib| loads the library. Use \verb|#check Nat.minFac_dvd| to see a theorem's statement. When you know the goal and need a lemma, try \verb|exact?| to ask Lean for a candidate proof.
+\newpage
+\topic{2. Rewriting and algebra}
+\textbf{\texttt{rw}} substitutes using an equality. If \verb|h : a = b|, then \verb|rw [h]| rewrites from left to right. Putting a left arrow before \verb|h| reverses that direction. \verb|rw [hj, hi]| performs two rewrites in sequence.
+
+\textbf{\texttt{ring}} proves polynomial identities by normalizing both sides. It expands products and powers and collects like terms. First use \verb|rw| if the identity depends on a hypothesis. \verb|norm_num| handles concrete numeric goals. \verb|omega| solves many linear arithmetic goals over naturals and integers using the local hypotheses.
+\begin{code}
+example : (3 : Int)^2 + 4^2 = 5^2 := by
+  norm_num
+
+example (m n : Int) :
+    (m^2 - n^2)^2 + (2 * m * n)^2 = (m^2 + n^2)^2 := by
+  ring
+
+example (k : Nat) (hk : 0 < k) : k + 1 != 1 := by
+  omega
+\end{code}
+\textbf{\texttt{calc}} chains equalities. Indent the steps under \verb|calc|. Each row supplies a proof of its own equality, and the initial underscore in later rows refers to the previous right-hand side.
+\begin{code}
+example (a b : Int) (h : a = b) :
+    (a - b) * (a + b) = b * (a - b) := by
+  calc
+    (a - b) * (a + b) = a^2 - b^2 := by ring
+    _ = a * b - b^2 := by
+      rw [h]
+      ring
+    _ = b * (a - b) := by ring
+\end{code}
+\textbf{The false proof of $2=1$.} This calculation is valid. Cancelling $a-b$ would require a proof that $a-b\ne0$. Since $a=b$, both products equal zero. The proposed later cancellation of $b$ would also need its own nonzero hypothesis.
+\newpage
+\topic{3. Witnesses and intermediate facts}
+\textbf{\texttt{have}} introduces a local fact. The pattern \verb|have h : P := proof| establishes $P$ and names its proof \verb|h|. Use \verb|:= by| when you want to prove the intermediate fact with tactics. After that subproof, Lean returns to the original goal with \verb|h| available.
+
+\textbf{\texttt{obtain}} unpacks a hypothesis. In the parity exercise, \verb|ha| proves that an integer witness $j$ exists with $a=2j$. The pattern binds $j$ and the accompanying equality.
+
+\textbf{\texttt{refine}} accepts a partial proof. Each explicit hole \verb|?_| becomes a goal. When proving an existential statement, supply a witness and evidence that it works. When supplying a conjunction, give its two proofs in the order stated.
+\begin{code}
+def IsEven (n : Int) : Prop :=
+  Exists (fun k : Int => n = 2 * k)
+
+example (a b : Int) (ha : IsEven a) (hb : IsEven b) :
+    IsEven (a + b) := by
+  obtain ⟨j, hj⟩ := ha
+  obtain ⟨i, hi⟩ := hb
+  refine ⟨i + j, ?_⟩
+  rw [hj, hi]
+  ring
+\end{code}
+After \verb|refine|, the goal is $a+b=2(i+j)$. After \verb|rw|, the left side is $2j+2i$. Then \verb|ring| checks the equality. For two odd inputs the witness is $i+j+1$ because the two constant terms add to $2$. For an odd and an even input the witness is $i+j$ because one constant term remains.
+
+\textbf{\texttt{exact}} closes the goal with a proof you already have. \verb|apply| works backward from a theorem's conclusion and exposes its required premises as goals. \verb|intro| brings an input or assumption into the context. \verb|constructor| splits a conjunction goal into its two components.
+\newpage
+\topic{4. Euclid's argument and what comes next}
+Fix $n$ and choose $p$ as the smallest factor of $n!+1$ using \verb|Nat.minFac|. Positivity of $n!$ gives $n!+1\ne1$, so \verb|Nat.minFac_prime| proves primality. The lemma \verb|Nat.minFac_dvd| says that $p$ divides $n!+1$.
+
+The existential goal asks for a natural number that is prime and larger than $n$. Give Lean $p$ and its proof of primality, leaving $n<p$. The tactic \verb|by_contra! hsmall| assumes the negation of this inequality, simplifies it to $p\le n$, and changes the goal to \verb|False|. Positivity of $p$ and the bound $p\le n$ let \verb|Nat.dvd_factorial| prove $p\mid n!$.
+\begin{code}
+have hone := (Nat.dvd_add_iff_right hfact).2 hdiv
+exact hp.not_dvd_one hone
+\end{code}
+Here \verb|hfact| proves $p\mid n!$ and \verb|hdiv| proves $p\mid(n!+1)$. Under \verb|hfact|, Mathlib gives $p\mid1\leftrightarrow p\mid(n!+1)$. The projections \verb|.1| and \verb|.2| give the forward and reverse implications, respectively. Applying the reverse implication to \verb|hdiv| proves $p\mid1$. Since \verb|hp| proves $p$ is prime, \verb|hp.not_dvd_one| is a proof that $p$ cannot divide $1$. In Lean, $\neg P$ means $P\to\mathrm{False}$, so applying that proof to \verb|hone| closes the contradiction.
+
+\textbf{\texttt{simp}} uses simplification lemmas to reduce expressions such as $b-b$ to $0$. You can add a fact or unfold a definition with \verb|simp [h]|.
+
+\textbf{\texttt{cases}} branches on the possible forms of a value or hypothesis. On a proof of $P\lor Q$, it gives one branch with a proof of $P$ and one with a proof of $Q$. \verb|induction| also provides an induction hypothesis in recursive cases. For natural numbers, expect a zero case and a successor case.
+
+\textbf{Practice.} Prove $0+n=n$ for natural numbers using induction. In the successor case, identify the smaller equality in your context and decide where to use it.
+\end{document}
